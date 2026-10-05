@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Registro bidireccional 8 bits</title>
-  <meta name="description" content="Simulador del registro de corrimiento bidireccional de 8 bits: 8 flip-flops D y 8 multiplexores 2:1.">
+  <meta name="description" content="Simulador del registro de corrimiento bidireccional de 8 bits en barril (rotación): 8 flip-flops D y 8 multiplexores 2:1.">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -15,16 +15,16 @@
         <div><dt>Decimal</dt><dd id="m-dec">0</dd></div>
         <div><dt>Hex</dt><dd id="m-hex">0x00</dd></div>
         <div><dt>Flanco</dt><dd id="m-flanco">#0</dd></div>
-        <div><dt>Último bit que salió</dt><dd id="m-sale">—</dd></div>
+        <div><dt>Último bit que dio la vuelta</dt><dd id="m-sale">—</dd></div>
       </dl>
     </div>
-    <p class="ayuda">Elige la dirección con <b>DIR</b>, el bit que entra con <b>SL</b>/<b>SR</b> y da un flanco con <b>CLK</b> (Espacio). Puedes hacer clic directamente sobre los pulsadores, los switches o los buses del circuito.</p>
+    <p class="ayuda">Elige el sentido de giro con <b>DIR</b> y da un flanco con <b>CLK</b> (Espacio): lo que sale por un extremo vuelve a entrar por el otro. Usa la <b>carga paralela</b> para meter otro patrón. Puedes hacer clic directamente sobre los pulsadores, los switches o los buses del circuito.</p>
     <details class="como-funciona">
       <summary>Cómo funciona</summary>
       <p>Convención: Q7 a la izquierda, Q0 (LSB) a la derecha. Cada flip-flop toma su D de un mux 2:1 con selector DIR.</p>
-      <p class="mono">D<sub>i</sub> = DIR'·Q<sub>i−1</sub> + DIR·Q<sub>i+1</sub> &nbsp; con Q<sub>−1</sub> = SL y Q<sub>8</sub> = SR</p>
-      <p><b>DIR = 0</b>: corrimiento a la izquierda (Q0 → Q7), entra SL en Q0 y sale Q7. <b>DIR = 1</b>: a la derecha (Q7 → Q0), entra SR en Q7 y sale Q0.</p>
-      <p><b>CLR</b> es asíncrono: pone Q = 00000000 al instante y bloquea el reloj mientras está activo.</p>
+      <p class="mono">D<sub>i</sub> = DIR'·Q<sub>i−1</sub> + DIR·Q<sub>i+1</sub> &nbsp; índices módulo 8: Q<sub>−1</sub> = Q7 y Q<sub>8</sub> = Q0</p>
+      <p><b>DIR = 0</b>: giro a la izquierda (Q0 → Q7) y Q7 vuelve a entrar en Q0. <b>DIR = 1</b>: giro a la derecha (Q7 → Q0) y Q0 vuelve a entrar en Q7. Funciona como un barril: ningún bit se pierde.</p>
+      <p>Arranca en 00000001. <b>CLR</b> es asíncrono: pone Q = 00000000 al instante y bloquea el reloj mientras está activo; después, mete un patrón con la carga paralela.</p>
     </details>
   </header>
 
@@ -53,12 +53,6 @@
         <button class="switch-dir" id="btn-dir" data-control="dir" role="switch" aria-checked="false">
           <span class="lado izq">◀ IZQ</span><span class="lado der">DER ▶</span>
         </button>
-      </div>
-      <div class="control">
-        <span class="control-nombre">SL <kbd>L</kbd></span>
-        <button class="bit-toggle" id="btn-sl" data-control="sl" role="switch" aria-checked="true">1</button>
-        <span class="control-nombre">SR <kbd>R</kbd></span>
-        <button class="bit-toggle" id="btn-sr" data-control="sr" role="switch" aria-checked="false">0</button>
       </div>
       <div class="control">
         <span class="control-nombre">AUTO <kbd>A</kbd></span>

@@ -133,7 +133,7 @@ function iniciar() {
   }
 
   const bot = {
-    clk: $('btn-clk'), clr: $('btn-clr'), dir: $('btn-dir'), sl: $('btn-sl'), sr: $('btn-sr'), auto: $('btn-auto'),
+    clk: $('btn-clk'), clr: $('btn-clr'), dir: $('btn-dir'), auto: $('btn-auto'),
   };
   const bloqueables = ['btn-cargar', 'chk-desfasado', 'btn-secuencia', 'btn-demo', 'btn-reiniciar', 'frecuencia'].map($);
 
@@ -157,16 +157,13 @@ function iniciar() {
 
     bot.dir.setAttribute('aria-checked', String(!!s.DIR));
     bot.dir.classList.toggle('der', !!s.DIR);
-    for (const k of ['sl', 'sr', 'auto']) {
-      const val = s[k.toUpperCase()];
-      bot[k].textContent = val ? '1' : '0';
-      bot[k].setAttribute('aria-checked', String(!!val));
-      bot[k].classList.toggle('on', !!val);
-    }
+    bot.auto.textContent = s.AUTO ? '1' : '0';
+    bot.auto.setAttribute('aria-checked', String(!!s.AUTO));
+    bot.auto.classList.toggle('on', !!s.AUTO);
     bot.clk.disabled = !!s.AUTO || ui.bloqueado || !!s.CLR;
     bot.clk.classList.toggle('presionado', ui.clkPresionado);
     bot.clr.classList.toggle('presionado', !!s.CLR);
-    for (const k of ['clr', 'dir', 'sl', 'sr', 'auto']) bot[k].disabled = ui.bloqueado;
+    for (const k of ['clr', 'dir', 'auto']) bot[k].disabled = ui.bloqueado;
     for (const b of bloqueables) b.disabled = ui.bloqueado;
     $('chk-desfasado').checked = s.desfasado;
     $('frecuencia').value = s.frecuencia;
@@ -209,7 +206,7 @@ function iniciar() {
     if (ui.bloqueado) return;
     registro.flanco('manual');
   }
-  const ALTERNABLES = { dir: 'DIR', sl: 'SL', sr: 'SR', auto: 'AUTO' };
+  const ALTERNABLES = { dir: 'DIR', auto: 'AUTO' };
 
   // Cualquier [data-control] de cualquier vista equivale al control del panel
   document.addEventListener('pointerdown', e => {
@@ -268,8 +265,6 @@ function iniciar() {
       entrada.clrTecla = true;
       registro.setCLR(1);
     } else if (k === 'd') registro.alternar('DIR');
-    else if (k === 'l') registro.alternar('SL');
-    else if (k === 'r') registro.alternar('SR');
     else if (k === 'a') registro.alternar('AUTO');
   });
   document.addEventListener('keyup', e => {
@@ -342,20 +337,22 @@ function iniciar() {
     }
   }
   const clrPulso = [() => registro.setCLR(1), () => registro.setCLR(0)];
+  const cargar = bits => [() => enviarSerie('P' + bits), () => registro.flanco('secuencia')];
+  const girar = dir => () => { registro.set('DIR', dir); registro.flanco('secuencia'); };
   $('btn-secuencia').addEventListener('click', () => {
-    const tabla = [[0, 1, 0], [0, 1, 0], [0, 0, 0], [1, 0, 0], [1, 0, 1], [1, 0, 0]];
+    // 10000011 → izquierda ×3 (Q7 entra en Q0) → derecha ×3 (Q0 entra en Q7): vuelve al patrón inicial
     correrSecuencia([
       ...clrPulso,
-      ...tabla.map(([dir, sl, sr]) => () => {
-        registro.set('DIR', dir); registro.set('SL', sl); registro.set('SR', sr);
-        registro.flanco('secuencia');
-      }),
+      ...cargar('10000011'),
+      ...[0, 0, 0, 1, 1, 1].map(girar),
     ]);
   });
   $('btn-demo').addEventListener('click', () => {
+    // Con los relojes desfasados, Q7 se copia en todo el anillo: 10000000 → 11111111
     correrSecuencia([
       ...clrPulso,
-      () => { registro.set('desfasado', true); registro.set('DIR', 0); registro.set('SL', 1); },
+      ...cargar('10000000'),
+      () => { registro.set('desfasado', true); registro.set('DIR', 0); },
       () => registro.flanco('secuencia'),
       () => registro.set('desfasado', false),
     ]);

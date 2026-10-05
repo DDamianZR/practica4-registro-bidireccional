@@ -1,13 +1,17 @@
 /*
-  Registro de corrimiento bidireccional de 8 bits
+  Registro de corrimiento bidireccional de 8 bits en BARRIL (rotación)
   Implementación en Arduino UNO: 8 flip-flops D + 8 multiplexores 2:1 emulados
 
   Convención (LEDs colocados de izquierda a derecha: Q7 Q6 Q5 Q4 Q3 Q2 Q1 Q0)
-    DIR = 0 -> corrimiento a la IZQUIERDA: Q0 -> Q1 -> ... -> Q7, entra SL en Q0, sale Q7
-    DIR = 1 -> corrimiento a la DERECHA:   Q7 -> Q6 -> ... -> Q0, entra SR en Q7, sale Q0
+    DIR = 0 -> giro a la IZQUIERDA: Q0 -> Q1 -> ... -> Q7, y Q7 vuelve a entrar en Q0
+    DIR = 1 -> giro a la DERECHA:   Q7 -> Q6 -> ... -> Q0, y Q0 vuelve a entrar en Q7
+  Ningún bit se pierde: lo que sale por un extremo entra por el otro.
 
   Ecuación de entrada de cada flip-flop (salida del mux i, selector = DIR):
-    D_i = DIR'·Q(i-1) + DIR·Q(i+1)        con Q(-1) = SL  y  Q(8) = SR
+    D_i = DIR'·Q(i-1) + DIR·Q(i+1)        índices módulo 8: Q(-1) = Q7  y  Q(8) = Q0
+
+  Al encender (o con el botón RESET de la placa) arranca en Q7..Q0 = 00000001.
+  CLR deja todo en 0; para meter otro patrón se usa la carga paralela.
 
   Entradas con INPUT_PULLUP (un extremo al pin, el otro a GND):
     switch cerrado / botón presionado = LOW = 1 lógico
@@ -22,10 +26,10 @@ const uint8_t PIN_Q[8] = {2, 3, 4, 5, 6, 7, 8, 9};  // Q0..Q7 -> LEDs
 const uint8_t PIN_CLK  = 10;  // pulsador de reloj (flanco = al presionar)
 const uint8_t PIN_CLR  = 11;  // pulsador de borrado asíncrono
 const uint8_t PIN_DIR  = 12;  // switch DIR
-const uint8_t PIN_SR   = A0;  // switch entrada serial para corrimiento a la derecha
-const uint8_t PIN_SL   = A1;  // switch entrada serial para corrimiento a la izquierda
 const uint8_t PIN_AUTO = A2;  // switch: 1 = reloj automático, 0 = reloj manual
 const uint8_t PIN_TICK = 13;  // LED integrado: destella en cada flanco
+// A0 y A1 (antes SR y SL) ya no se usan: las entradas serie de los extremos
+// ahora son la realimentación Q7 -> Q0 y Q0 -> Q7.
 
 // ---------------- Parámetros ----------------
 const unsigned long PERIODO_AUTO_MS = 500;  // reloj automático de 2 Hz
@@ -37,7 +41,7 @@ const unsigned long TICK_MS         = 80;
 const bool SIMULAR_RELOJES_DESFASADOS = false;
 
 // ---------------- Estado ----------------
-bool Q[8] = {0};  // salidas de los flip-flops
+bool Q[8] = {1, 0, 0, 0, 0, 0, 0, 0};  // salidas de los flip-flops (arranca en 00000001)
 bool D[8];        // entradas D = salidas de los multiplexores
 bool P[8];        // datos de carga paralela
 bool cargaPendiente = false;
@@ -55,9 +59,9 @@ bool leer(uint8_t pin) { return digitalRead(pin) == LOW; }
 
 bool mux2a1(bool sel, bool i0, bool i1) { return sel ? i1 : i0; }
 
-bool salidaMux(int i, bool dir, bool sl, bool sr) {
-  bool i0 = (i == 0) ? sl : Q[i - 1];  // DIR = 0: toma el bit de la posición inferior
-  bool i1 = (i == 7) ? sr : Q[i + 1];  // DIR = 1: toma el bit de la posición superior
+bool salidaMux(int i, bool dir) {
+  bool i0 = Q[(i + 7) % 8];  // DIR = 0: toma el bit de la posición inferior (mux 0 toma Q7)
+  bool i1 = Q[(i + 1) % 8];  // DIR = 1: toma el bit de la posición superior (mux 7 toma Q0)
   return mux2a1(dir, i0, i1);
 }
 
@@ -72,8 +76,6 @@ void imprimirQ() {
 void imprimirEstado() {
   Serial.print(F("Estado | DIR="));
   Serial.print(leer(PIN_DIR) ? F("1 (DER)") : F("0 (IZQ)"));
-  Serial.print(F(" SL="));  Serial.print(leer(PIN_SL) ? '1' : '0');
-  Serial.print(F(" SR="));  Serial.print(leer(PIN_SR) ? '1' : '0');
   Serial.print(F(" | Q7..Q0 = "));
   imprimirQ();
   Serial.println();
@@ -81,9 +83,7 @@ void imprimirEstado() {
 
 void flancoDeReloj() {
   bool dir  = leer(PIN_DIR);
-  bool sl   = leer(PIN_SL);
-  bool sr   = leer(PIN_SR);
-  bool sale = dir ? Q[0] : Q[7];
+  bool sale = dir ? Q[0] : Q[7];  // bit que da la vuelta al otro extremo
   bool fueCarga = cargaPendiente;
   numFlanco++;
 
@@ -92,10 +92,10 @@ void flancoDeReloj() {
     cargaPendiente = false;
   } else if (SIMULAR_RELOJES_DESFASADOS) {
     // Cada FF se actualiza antes de que el siguiente lea su entrada
-    for (int i = 0; i < 8; i++) Q[i] = salidaMux(i, dir, sl, sr);
+    for (int i = 0; i < 8; i++) Q[i] = salidaMux(i, dir);
   } else {
     // 1) Los 8 multiplexores calculan D con el estado ACTUAL
-    for (int i = 0; i < 8; i++) D[i] = salidaMux(i, dir, sl, sr);
+    for (int i = 0; i < 8; i++) D[i] = salidaMux(i, dir);
     // 2) Los 8 flip-flops capturan D en el MISMO flanco
     for (int i = 0; i < 8; i++) Q[i] = D[i];
   }
@@ -110,10 +110,9 @@ void flancoDeReloj() {
   if (fueCarga) {
     Serial.print(F(" | CARGA PARALELA"));
   } else {
-    Serial.print(dir ? F(" | DER") : F(" | IZQ"));
-    Serial.print(F(" | SL=")); Serial.print(sl ? '1' : '0');
-    Serial.print(F(" SR="));   Serial.print(sr ? '1' : '0');
-    Serial.print(F(" | sale=")); Serial.print(sale ? '1' : '0');
+    Serial.print(dir ? F(" | DER | Q0=") : F(" | IZQ | Q7="));
+    Serial.print(sale ? '1' : '0');
+    Serial.print(dir ? F(" -> Q7") : F(" -> Q0"));
   }
   Serial.print(F(" | Q7..Q0 = "));
   imprimirQ();
@@ -180,15 +179,13 @@ void setup() {
   pinMode(PIN_CLK,  INPUT_PULLUP);
   pinMode(PIN_CLR,  INPUT_PULLUP);
   pinMode(PIN_DIR,  INPUT_PULLUP);
-  pinMode(PIN_SR,   INPUT_PULLUP);
-  pinMode(PIN_SL,   INPUT_PULLUP);
   pinMode(PIN_AUTO, INPUT_PULLUP);
 
   Serial.begin(9600);
   actualizarLEDs();
 
-  Serial.println(F("Registro de corrimiento bidireccional de 8 bits"));
-  Serial.println(F("DIR=0: izquierda (entra SL en Q0) | DIR=1: derecha (entra SR en Q7)"));
+  Serial.println(F("Registro de corrimiento bidireccional de 8 bits en barril"));
+  Serial.println(F("DIR=0: gira a la izquierda (Q7 -> Q0) | DIR=1: gira a la derecha (Q0 -> Q7)"));
   Serial.println(F("Comandos: P10110011 = carga paralela | ? = estado"));
   imprimirEstado();
 }

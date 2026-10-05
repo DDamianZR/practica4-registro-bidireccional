@@ -25,36 +25,61 @@ function nuevo() {
 prueba('estado inicial', () => {
   const { r, serie } = nuevo();
   const s = r.estado;
-  assert.equal(bitsTexto(s.Q), '00000000');
-  assert.deepEqual([s.DIR, s.SL, s.SR, s.AUTO, s.CLR], [0, 1, 0, 0, 0]);
-  assert.equal(serie[0], 'Registro de corrimiento bidireccional de 8 bits');
-  assert.equal(serie[3], 'Estado | DIR=0 (IZQ) SL=1 SR=0 | Q7..Q0 = 00000000');
+  assert.equal(bitsTexto(s.Q), '00000001');
+  assert.deepEqual([s.DIR, s.AUTO, s.CLR], [0, 0, 0]);
+  assert.equal(serie[0], 'Registro de corrimiento bidireccional de 8 bits en barril');
+  assert.equal(serie[3], 'Estado | DIR=0 (IZQ) | Q7..Q0 = 00000001');
 });
 
-prueba('secuencia de prueba', () => {
+prueba('rotación en barril', () => {
   const { r, serie } = nuevo();
+  r.comandoSerie('P10000011');
+  r.flanco();
   const pasos = [
-    [0, 1, 0, '00000001', 0],
-    [0, 1, 0, '00000011', 0],
-    [0, 0, 0, '00000110', 0],
-    [1, 0, 0, '00000011', 0],
-    [1, 0, 1, '10000001', 1],
-    [1, 0, 0, '01000000', 1],
+    [0, '00000111', 1],  // Q7 = 1 entra en Q0
+    [0, '00001110', 0],
+    [0, '00011100', 0],
+    [1, '00001110', 0],
+    [1, '00000111', 0],
+    [1, '10000011', 1],  // Q0 = 1 entra en Q7
+    [1, '11000001', 1],
   ];
-  for (const [dir, sl, sr, esperado, sale] of pasos) {
-    r.set('DIR', dir); r.set('SL', sl); r.set('SR', sr);
+  for (const [dir, esperado, sale] of pasos) {
+    r.set('DIR', dir);
     const ev = r.flanco();
     assert.equal(bitsTexto(r.estado.Q), esperado);
     assert.equal(ev.sale, sale);
     assert.equal(r.estado.ultimoSale, sale);
   }
-  assert.equal(serie.at(-1), 'CLK #6 | DER | SL=0 SR=0 | sale=1 | Q7..Q0 = 01000000');
+  assert.equal(serie.at(-1), 'CLK #8 | DER | Q0=1 -> Q7 | Q7..Q0 = 11000001');
+  r.set('DIR', 0);
+  r.flanco();
+  assert.equal(serie.at(-1), 'CLK #9 | IZQ | Q7=1 -> Q0 | Q7..Q0 = 10000011');
+});
+
+prueba('8 giros regresan al patrón original', () => {
+  for (const dir of [0, 1]) {
+    const { r } = nuevo();
+    r.comandoSerie('P10110010');
+    r.flanco();
+    r.set('DIR', dir);
+    const vistos = new Set();
+    for (let k = 0; k < 8; k++) {
+      r.flanco();
+      vistos.add(bitsTexto(r.estado.Q));
+      assert.equal(r.estado.Q.reduce((a, b) => a + b), 4);  // ningún bit se pierde
+    }
+    assert.equal(bitsTexto(r.estado.Q), '10110010');
+    assert.equal(vistos.size, 8);
+  }
 });
 
 prueba('relojes desfasados (P9)', () => {
   const { r } = nuevo();
+  r.comandoSerie('P10000000');
+  r.flanco();
   r.set('desfasado', true);
-  r.set('DIR', 0); r.set('SL', 1);
+  r.set('DIR', 0);
   r.flanco();
   assert.equal(bitsTexto(r.estado.Q), '11111111');
 });
@@ -62,7 +87,7 @@ prueba('relojes desfasados (P9)', () => {
 prueba('CLR asíncrono y carga paralela', () => {
   const { r, serie } = nuevo();
   r.flanco(); r.flanco();
-  assert.equal(bitsTexto(r.estado.Q), '00000011');
+  assert.equal(bitsTexto(r.estado.Q), '00000100');
   r.setCLR(1);
   assert.equal(bitsTexto(r.estado.Q), '00000000');
   assert.equal(serie.at(-1), 'CLR | Q7..Q0 = 00000000');
@@ -81,7 +106,7 @@ prueba('CLR asíncrono y carga paralela', () => {
 prueba('comandos serie', () => {
   const { r, serie } = nuevo();
   r.comandoSerie('?');
-  assert.equal(serie.at(-1), 'Estado | DIR=0 (IZQ) SL=1 SR=0 | Q7..Q0 = 00000000');
+  assert.equal(serie.at(-1), 'Estado | DIR=0 (IZQ) | Q7..Q0 = 00000001');
   r.comandoSerie('P1012');
   assert.equal(serie.at(-1), 'Comandos: P10110011 = carga paralela | ? = estado');
   r.comandoSerie('P1011001x');
@@ -93,7 +118,7 @@ prueba('AUTO ignora el CLK manual', () => {
   r.set('AUTO', 1);
   assert.equal(r.flanco('manual'), null);
   assert.ok(r.flanco('auto'));
-  assert.equal(bitsTexto(r.estado.Q), '00000001');
+  assert.equal(bitsTexto(r.estado.Q), '00000010');
 });
 
 console.log(`\n${pruebas} pruebas correctas`);

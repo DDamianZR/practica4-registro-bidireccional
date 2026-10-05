@@ -1,4 +1,4 @@
-// Lógica del registro de corrimiento bidireccional de 8 bits.
+// Lógica del registro de corrimiento bidireccional de 8 bits en barril (rotación).
 // Réplica de registro_bidireccional_8bits.ino: 8 flip-flops D + 8 multiplexores 2:1.
 // No toca el DOM: se puede importar desde node.
 
@@ -7,6 +7,7 @@ export const FRECUENCIA_MIN = 0.5;
 export const FRECUENCIA_MAX = 10;
 export const FRECUENCIA_INICIAL = 2;  // PERIODO_AUTO_MS = 500 en el sketch
 export const TICK_MS = 80;
+export const Q_INICIAL = [1, 0, 0, 0, 0, 0, 0, 0];  // 00000001, igual que el sketch al encender
 
 const LARGO_BUFFER = 11;  // sizeof(buf) - 1 en el sketch
 
@@ -33,10 +34,8 @@ export function crearRegistro() {
 
   function estadoInicial() {
     Object.assign(s, {
-      Q: new Array(N).fill(0),  // Q[0] = LSB
+      Q: Q_INICIAL.slice(),     // Q[0] = LSB
       DIR: 0,
-      SL: 1,                    // para que el primer CLK se note
-      SR: 0,
       AUTO: 0,
       CLR: 0,
       desfasado: false,
@@ -54,8 +53,8 @@ export function crearRegistro() {
   function imprimir(texto) { emitir({ tipo: 'serie', texto }); }
 
   function salidaMux(i) {
-    const i0 = i === 0 ? s.SL : s.Q[i - 1];      // DIR = 0: toma el bit de la posición inferior
-    const i1 = i === N - 1 ? s.SR : s.Q[i + 1];  // DIR = 1: toma el bit de la posición superior
+    const i0 = s.Q[(i + N - 1) % N];  // DIR = 0: toma el bit de la posición inferior (mux 0 toma Q7)
+    const i1 = s.Q[(i + 1) % N];      // DIR = 1: toma el bit de la posición superior (mux 7 toma Q0)
     return mux2a1(s.DIR, i0, i1);
   }
 
@@ -66,12 +65,12 @@ export function crearRegistro() {
   }
 
   function imprimirEstado() {
-    imprimir(`Estado | DIR=${s.DIR ? '1 (DER)' : '0 (IZQ)'} SL=${s.SL} SR=${s.SR} | Q7..Q0 = ${bitsTexto(s.Q)}`);
+    imprimir(`Estado | DIR=${s.DIR ? '1 (DER)' : '0 (IZQ)'} | Q7..Q0 = ${bitsTexto(s.Q)}`);
   }
 
   function bienvenida() {
-    imprimir('Registro de corrimiento bidireccional de 8 bits');
-    imprimir('DIR=0: izquierda (entra SL en Q0) | DIR=1: derecha (entra SR en Q7)');
+    imprimir('Registro de corrimiento bidireccional de 8 bits en barril');
+    imprimir('DIR=0: gira a la izquierda (Q7 -> Q0) | DIR=1: gira a la derecha (Q0 -> Q7)');
     imprimir('Comandos: P10110011 = carga paralela | ? = estado');
     imprimirEstado();
   }
@@ -81,8 +80,8 @@ export function crearRegistro() {
     if (s.CLR) return null;                       // CLR tiene prioridad sobre el reloj
     if (origen === 'manual' && s.AUTO) return null;
 
-    const dir = s.DIR, sl = s.SL, sr = s.SR;
-    const sale = dir ? s.Q[0] : s.Q[N - 1];
+    const dir = s.DIR;
+    const sale = dir ? s.Q[0] : s.Q[N - 1];  // bit que da la vuelta al otro extremo
     const fueCarga = s.cargaPendiente;
     s.numFlanco++;
 
@@ -102,11 +101,11 @@ export function crearRegistro() {
 
     let texto = `CLK #${s.numFlanco}`;
     if (fueCarga) texto += ' | CARGA PARALELA';
-    else texto += `${dir ? ' | DER' : ' | IZQ'} | SL=${sl} SR=${sr} | sale=${sale}`;
+    else texto += dir ? ` | DER | Q0=${sale} -> Q7` : ` | IZQ | Q7=${sale} -> Q0`;
     texto += ` | Q7..Q0 = ${bitsTexto(s.Q)}`;
 
     const ev = {
-      tipo: 'flanco', n: s.numFlanco, origen, dir, sl, sr, sale,
+      tipo: 'flanco', n: s.numFlanco, origen, dir, sale,
       carga: fueCarga, desfasado: s.desfasado, Q: s.Q.slice(), texto,
     };
     imprimir(texto);
@@ -132,7 +131,7 @@ export function crearRegistro() {
       valor = Math.min(FRECUENCIA_MAX, Math.max(FRECUENCIA_MIN, Number(valor) || FRECUENCIA_INICIAL));
     } else if (nombre === 'desfasado') {
       valor = !!valor;
-    } else if (['DIR', 'SL', 'SR', 'AUTO'].includes(nombre)) {
+    } else if (['DIR', 'AUTO'].includes(nombre)) {
       valor = valor ? 1 : 0;
     } else {
       throw new Error(`Entrada desconocida: ${nombre}`);

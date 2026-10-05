@@ -63,7 +63,7 @@ const colCanal = k => 13 + 4 * k;
 const bitCanal = k => N - 1 - k;
 
 const COLORES_Q = ['#ff7043', '#ffa726', '#ffca28', '#ef5350', '#ec407a', '#ff8a65', '#ffb74d', '#d4e157'];
-const COLORES_ENT = { clk: '#29b6f6', clr: '#5c6bc0', dir: '#26c6da', sr: '#42a5f5', sl: '#7e57c2', auto: '#26a69a' };
+const COLORES_ENT = { clk: '#29b6f6', clr: '#5c6bc0', dir: '#26c6da', auto: '#26a69a' };
 const NEGRO = '#2a2a2a';
 
 function cable(pts, color, nombre) {
@@ -278,13 +278,11 @@ export function crearProtoboard(contenedor) {
   cables.append(cable([[xPinDigital(11), HEADER_Y], [xPinDigital(11), 444], [colX(C_CLR + 2), 444], [colX(C_CLR + 2), FILA.j]], COLORES_ENT.clr, 'CLR → D11'));
   cables.append(cable([[xPinDigital(10), HEADER_Y], [xPinDigital(10), 432], [colX(C_CLK + 2), 432], [colX(C_CLK + 2), FILA.j]], COLORES_ENT.clk, 'CLK → D10'));
   for (const c of [C_CLR, C_CLK]) cables.append(cable([[colX(c), FILA.a], [colX(c), RIEL.supMenos]], NEGRO, 'Pulsador → GND (riel −)'));
-  // DIP: DIR (D12), SR (A0), SL (A1), AUTO (A2)
-  const DIP_COLS = [45, 46, 47, 48];
+  // DIP: DIR (D12), AUTO (A2). En barril no hay SR/SL: A0 y A1 quedan libres
+  const DIP_COLS = [45, 46];
   cables.append(cable([[xPinDigital(12), HEADER_Y], [xPinDigital(12), 470], [colX(DIP_COLS[0]), 470], [colX(DIP_COLS[0]), FILA.j]], COLORES_ENT.dir, 'DIR → D12'));
-  ['sr', 'sl', 'auto'].forEach((nombre, i) => {
-    const px = xAnalog(i), xd = colX(DIP_COLS[i + 1]), nivel = ARD.y + ARD.h + 14 + 10 * i;
-    cables.append(cable([[px, ANALOG_Y], [px, nivel], [xd, nivel], [xd, FILA.j]], COLORES_ENT[nombre], `${nombre.toUpperCase()} → A${i}`));
-  });
+  const xAuto = xAnalog(2), xdAuto = colX(DIP_COLS[1]), nivelAuto = ARD.y + ARD.h + 14;
+  cables.append(cable([[xAuto, ANALOG_Y], [xAuto, nivelAuto], [xdAuto, nivelAuto], [xdAuto, FILA.j]], COLORES_ENT.auto, 'AUTO → A2'));
   for (const c of DIP_COLS) cables.append(cable([[colX(c), FILA.a], [colX(c), RIEL.supMenos]], NEGRO, 'DIP → GND (riel −)'));
   // GND de la placa al riel − superior, por el borde izquierdo de la protoboard
   const xg = xHeader1(1);
@@ -306,12 +304,12 @@ export function crearProtoboard(contenedor) {
   svg.append(clr.g, clk.g);
   svg.append(etiqueta(colX(C_CLR + 1), FILA.b, 'CLR'));
   svg.append(etiqueta(colX(C_CLK + 1), FILA.b, 'CLK'));
-  svg.append(dibujarDIP(DIP_COLS, ['DIR', 'SR', 'SL', 'AUTO'], ['D12', 'A0', 'A1', 'A2'], ['dir', 'sr', 'sl', 'auto'], refs));
-  ['DIR', 'SR', 'SL', 'AUTO'].forEach((t, i) => svg.append(etiquetaVertical(colX(DIP_COLS[i]) + 0.5, FILA.h, t)));
+  svg.append(dibujarDIP(DIP_COLS, ['DIR', 'AUTO'], ['D12', 'A2'], ['dir', 'auto'], refs));
+  ['DIR', 'AUTO'].forEach((t, i) => svg.append(etiquetaVertical(colX(DIP_COLS[i]) + 0.5, FILA.h, t)));
 
   contenedor.append(svg);
 
-  const DIP_ESTADO = { dir: 'DIR', sr: 'SR', sl: 'SL', auto: 'AUTO' };
+  const DIP_ESTADO = { dir: 'DIR', auto: 'AUTO' };
   function actualizar(s, ui) {
     for (let i = 0; i < N; i++) refs.ledsQ[i].classList.toggle('on', !!s.Q[i]);
     refs.ledL.classList.toggle('on', !!ui.tick);

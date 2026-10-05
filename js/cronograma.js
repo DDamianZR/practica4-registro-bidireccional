@@ -11,8 +11,6 @@ const FILAS = [
   { nombre: 'CLK', tipo: 'clk' },
   { nombre: 'CLR', tipo: 'ent', f: s => s.CLR },
   { nombre: 'DIR', tipo: 'ent', f: s => s.DIR },
-  { nombre: 'SL', tipo: 'ent', f: s => s.SL },
-  { nombre: 'SR', tipo: 'ent', f: s => s.SR },
   ...Array.from({ length: N }, (_, k) => ({ nombre: `Q${N - 1 - k}`, tipo: 'q', f: s => s.Q[N - 1 - k] })),
   { nombre: 'Q hex', tipo: 'bus' },
 ];
@@ -32,7 +30,7 @@ export const PALETAS = {
 };
 
 function instantanea(s) {
-  return { CLR: s.CLR, DIR: s.DIR, SL: s.SL, SR: s.SR, Q: s.Q.slice() };
+  return { CLR: s.CLR, DIR: s.DIR, Q: s.Q.slice() };
 }
 
 // Dibuja la carta completa en ctx (unidades CSS). ox = desplazamiento de los datos.
@@ -178,7 +176,7 @@ export function crearCronograma(contenedor) {
   function registrar(ev, s) {
     if (ev.tipo === 'flanco') agregar({ tipo: 'flanco', n: ev.n, ...instantanea(s) });
     else if (ev.tipo === 'clr') agregar({ tipo: ev.activo ? 'clr' : 'cambio', ...instantanea(s) });
-    else if (ev.tipo === 'entrada' && ['DIR', 'SL', 'SR'].includes(ev.nombre)) agregar({ tipo: 'cambio', ...instantanea(s) });
+    else if (ev.tipo === 'entrada' && ev.nombre === 'DIR') agregar({ tipo: 'cambio', ...instantanea(s) });
     else if (ev.tipo === 'reinicio') limpiar(s);
   }
 

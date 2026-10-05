@@ -1,4 +1,4 @@
-// Vista "Circuito lógico": esquemático vivo de 8 muxes 2:1 + 8 flip-flops D.
+// Vista "Circuito lógico": esquemático vivo de 8 muxes 2:1 + 8 flip-flops D conectados en barril.
 import { N } from './registro.js';
 import { el, caminoOrtogonal } from './protoboard.js';
 
@@ -9,6 +9,7 @@ const FF = { arriba: 210, abajo: 290, medio: 32 };
 const Y_DIR = 188, Y_CLK = 318, Y_CLR = 338;
 const Y_Q = 230;                          // altura de la salida Q
 const NIVEL = [70, 92];                   // niveles alternos de realimentación
+const Y_VUELTA = { q7: 48, q0: 30 };      // realimentación del barril: Q7 → mux 0 y Q0 → mux 7
 
 const cxCol = k => X0 + k * DX;
 const colBit = i => N - 1 - i;
@@ -25,7 +26,7 @@ function punto(x, y) { return el('circle', { cx: x, cy: y, r: 3, class: 'esq-pun
 export function crearEsquematico(contenedor) {
   const svg = el('svg', {
     viewBox: `0 0 ${ANCHO} ${ALTO}`, class: 'vista-svg esquematico', role: 'img',
-    'aria-label': 'Esquemático: 8 multiplexores 2:1 y 8 flip-flops D',
+    'aria-label': 'Esquemático: 8 multiplexores 2:1 y 8 flip-flops D en barril',
   });
   svg.append(el('rect', { x: 0, y: 0, width: ANCHO, height: ALTO, class: 'esq-fondo' }));
   const capaCables = el('g', { class: 'esq-cables' });
@@ -33,7 +34,7 @@ export function crearEsquematico(contenedor) {
   svg.append(capaCables, capaPartes);
 
   const refs = { q: [], d: [], sel: [], valorQ: [], s: [], clkRamas: [], clrRamas: [] };
-  const xIzq = 40, xDer = ANCHO - 40;
+  const xIzq = 40;
 
   // ---------------- Buses ----------------
   const busDir = el('g', { 'data-control': 'dir', class: 'esq-bus' }, [el('title', {}, 'DIR → selector S de los 8 mux (clic para alternar)')]);
@@ -48,19 +49,9 @@ export function crearEsquematico(contenedor) {
   }
   refs.busDir = busDir; refs.busClk = busClk; refs.busClr = busClr;
 
-  // SR entra por la izquierda a I1 del mux7; SL por la derecha a I0 del mux0
-  const sr = el('g', { 'data-control': 'sr', class: 'esq-entrada' }, [
-    el('title', {}, 'SR → I1 del mux 7 (clic para alternar)'),
-    cable([[xIzq, NIVEL[0] - 22], [xI1(N - 1), NIVEL[0] - 22], [xI1(N - 1), MUX.arriba]]),
-  ]);
-  const sl = el('g', { 'data-control': 'sl', class: 'esq-entrada' }, [
-    el('title', {}, 'SL → I0 del mux 0 (clic para alternar)'),
-    cable([[xDer, NIVEL[0] - 22], [xI0(0), NIVEL[0] - 22], [xI0(0), MUX.arriba]]),
-  ]);
-  capaCables.append(sr, sl);
-  capaPartes.append(el('text', { x: xIzq - 6, y: NIVEL[0] - 18, class: 'esq-rotulo', 'text-anchor': 'end', 'data-control': 'sr' }, 'SR'));
-  capaPartes.append(el('text', { x: xDer + 6, y: NIVEL[0] - 18, class: 'esq-rotulo', 'data-control': 'sl' }, 'SL'));
-  refs.sr = sr; refs.sl = sl;
+  const xMedio = (cxCol(0) + cxCol(N - 1)) / 2;
+  capaPartes.append(el('text', { x: xMedio, y: Y_VUELTA.q0 - 4, class: 'esq-pin', 'text-anchor': 'middle' }, 'Q0 da la vuelta → I1 del mux 7 (DIR = 1)'));
+  capaPartes.append(el('text', { x: xMedio, y: Y_VUELTA.q7 - 4, class: 'esq-pin', 'text-anchor': 'middle' }, 'Q7 da la vuelta → I0 del mux 0 (DIR = 0)'));
 
   // ---------------- Columnas ----------------
   for (let i = 0; i < N; i++) {
@@ -76,7 +67,10 @@ export function crearEsquematico(contenedor) {
     gq.append(cable([[xa, nivel], [xb, nivel]]));
     if (i < N - 1) gq.append(cable([[xI0(i + 1), nivel], [xI0(i + 1), MUX.arriba]]));
     if (i > 0) gq.append(cable([[xI1(i - 1), nivel], [xI1(i - 1), MUX.arriba]]));
-    if (i > 0 && i < N - 1) gq.append(punto(xs, nivel));
+    // Barril: los extremos se realimentan al lado contrario
+    if (i === N - 1) gq.append(cable([[xs, nivel], [xs, Y_VUELTA.q7], [xI0(0), Y_VUELTA.q7], [xI0(0), MUX.arriba]]));
+    if (i === 0) gq.append(cable([[xs, nivel], [xs, Y_VUELTA.q0], [xI1(N - 1), Y_VUELTA.q0], [xI1(N - 1), MUX.arriba]]));
+    gq.append(punto(xs, nivel));
     refs.q[i] = gq;
     capaCables.append(gq);
 
@@ -103,7 +97,7 @@ export function crearEsquematico(contenedor) {
     // Mux (trapecio)
     const t = MUX;
     const mux = el('g', { class: 'esq-mux' }, [
-      el('title', {}, `Mux ${i}: I0 = ${i === 0 ? 'SL' : 'Q' + (i - 1)}, I1 = ${i === N - 1 ? 'SR' : 'Q' + (i + 1)}, S = DIR`),
+      el('title', {}, `Mux ${i}: I0 = Q${(i + N - 1) % N}, I1 = Q${(i + 1) % N}, S = DIR`),
       el('path', { d: `M${cx - t.medioArriba} ${t.arriba} L${cx + t.medioArriba} ${t.arriba} L${cx + t.medioAbajo} ${t.abajo} L${cx - t.medioAbajo} ${t.abajo} Z`, class: 'esq-caja' }),
       el('text', { x: xI1(i), y: t.arriba + 11, class: 'esq-pin', 'text-anchor': 'middle' }, 'I1'),
       el('text', { x: xI0(i), y: t.arriba + 11, class: 'esq-pin', 'text-anchor': 'middle' }, 'I0'),
@@ -133,8 +127,8 @@ export function crearEsquematico(contenedor) {
   }
 
   // Marcas "sale"
-  refs.saleIzq = el('text', { x: cxBit(N - 1) + FF.medio + 4, y: Y_Q + 34, class: 'esq-sale' }, [el('title', {}, 'Con DIR = 0 sale Q7'), 'sale']);
-  refs.saleDer = el('text', { x: cxBit(0) + FF.medio + 4, y: Y_Q + 34, class: 'esq-sale' }, [el('title', {}, 'Con DIR = 1 sale Q0'), 'sale →']);
+  refs.saleIzq = el('text', { x: cxBit(N - 1) + FF.medio + 4, y: Y_Q + 34, class: 'esq-sale' }, [el('title', {}, 'Con DIR = 0, Q7 da la vuelta y entra en Q0'), '→ Q0']);
+  refs.saleDer = el('text', { x: cxBit(0) + FF.medio + 4, y: Y_Q + 34, class: 'esq-sale' }, [el('title', {}, 'Con DIR = 1, Q0 da la vuelta y entra en Q7'), '→ Q7']);
   capaPartes.append(refs.saleIzq, refs.saleDer);
   refs.leyenda = el('text', { x: xIzq, y: ALTO - 8, class: 'esq-leyenda' }, '');
   capaPartes.append(refs.leyenda);
@@ -162,8 +156,6 @@ export function crearEsquematico(contenedor) {
     nivel(refs.busDir, s.DIR);
     nivel(refs.busClk, ui.pulso);
     nivel(refs.busClr, s.CLR);
-    nivel(refs.sr, s.SR);
-    nivel(refs.sl, s.SL);
     refs.busClk.classList.toggle('desfasado', !!s.desfasado);
     for (const r of refs.clkRamas) r.classList.toggle('desfasado', !!s.desfasado);
     refs.busClk.classList.toggle('deshabilitado', !!s.AUTO || !!ui.bloqueado);
