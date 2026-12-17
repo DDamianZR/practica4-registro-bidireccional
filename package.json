@@ -1,1 +1,8 @@
-{"type":"module"}
+{
+  "name": "practica4-registro-bidireccional",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
